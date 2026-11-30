@@ -25,8 +25,7 @@ const userSessionKey = 'projectExpertUser';
 const finishedLikesStorageKey = 'projectExpertFinishedLikes';
 const engineerClicksStorageKey = 'projectExpertEngineerClicks';
 
-const FALLBACK_IMAGE =
-  'https://unsplash.com';
+const FALLBACK_IMAGE = 'https://unsplash.com';
 
 const getCurrentOwnerId = () => {
   let ownerId = localStorage.getItem(ownerStorageKey);
@@ -38,7 +37,7 @@ const getCurrentOwnerId = () => {
 };
 
 const isOwnedByCurrentUser = (item) =>
-  Boolean(item && item.ownerId && item.ownerId === getCurrentOwnerId());
+  Boolean(item && item.ownerId && String(item.ownerId) === String(getCurrentOwnerId()));
 
 const API_BASE_URL = window.API_BASE_URL || '';
 const buildApiUrl = (path) => {
@@ -69,8 +68,7 @@ const defaultFinishedProjects = [
     timeline: 'Completed in 6 weeks',
     type: 'Product design',
     engineer: 'Amina Okafor',
-    image:
-      'https://unsplash.com',
+    image: 'https://unsplash.com',
     likes: 0,
   },
   {
@@ -80,11 +78,11 @@ const defaultFinishedProjects = [
     timeline: 'Completed in 4 weeks',
     type: 'Tech build',
     engineer: 'Tosin Adeyemi',
-    image:
-      'https://unsplash.com',
+    image: 'https://unsplash.com',
     likes: 0,
   },
 ];
+
 const defaultEngineers = [
   {
     name: 'Amina Okafor',
@@ -236,7 +234,6 @@ const buildRequestCard = (project) => {
     </article>
   `;
 };
-
 const renderProjects = async () => {
   if (!projectList) return;
   const projects = await readProjects();
@@ -370,6 +367,7 @@ const deleteFinishedProject = async (projectName, projectId) => {
   await renderFinishedProjects();
   await renderHomeFeed();
 };
+
 const attachFinishedDeleteHandlers = (root) => {
   if (!root) return;
   root.querySelectorAll('.delete-finished-btn').forEach((btn) => {
@@ -395,7 +393,6 @@ const attachFinishedProjectLikeHandlers = (root) => {
     });
   });
 };
-
 const buildFinishedProjectRemovePhotoButton = (project) =>
   `<button type="button" class="finished-project-remove-photo delete-project-btn" data-project-name="${escapeHtml(project.name || '')}">Remove photo</button>`;
 
@@ -475,7 +472,6 @@ const renderHomeFeed = async () => {
   attachFinishedProjectRemovePhotoHandlers(homeFinishedFeed);
   attachFinishedDeleteHandlers(homeFinishedFeed);
 };
-
 const renderFinishedProjects = async () => {
   if (!finishedProjectList) return;
   const projects = await readFinishedProjects();
@@ -491,7 +487,7 @@ const renderFinishedProjects = async () => {
   attachFinishedDeleteHandlers(finishedProjectList);
 };
 
-/* --- Engineers (API + Local Fallback) --- */
+/* --- Engineers (API + Local Fallback + Single Profile / Edit Support) --- */
 
 const readEngineerClicks = () => {
   try {
@@ -519,53 +515,6 @@ const recordEngineerClick = (name) => {
   return count;
 };
 
-const buildEngineerRemovePhotoButton = (engineer) =>
-  `<button type="button" class="engineer-remove-photo delete-project-btn" data-engineer-name="${escapeHtml(engineer.name || '')}">Remove photo</button>`;
-const attachEngineerRemovePhotoHandlers = (root) => {
-  if (!root) return;
-  root.querySelectorAll('.engineer-remove-photo').forEach((button) => {
-    button.addEventListener('click', async (event) => {
-      event.stopPropagation();
-      const engineerName = button.dataset.engineerName;
-      const engineers = await readEngineers();
-      const updated = engineers.map((engineer) =>
-        (engineer.name || '') === (engineerName || '') ? { ...engineer, image: FALLBACK_IMAGE } : engineer
-      );
-      await saveEngineers(updated);
-      await renderEngineers();
-    });
-  });
-};
-
-const deleteEngineer = async (engineerName) => {
-  const saved = JSON.parse(localStorage.getItem(engineerStorageKey) || '[]');
-  const updatedLocal = saved.filter(
-    (item) => !(item.name === engineerName && isOwnedByCurrentUser(item))
-  );
-  localStorage.setItem(engineerStorageKey, JSON.stringify(updatedLocal));
-
-  try {
-    await fetch(`${engineerApiUrl}/${encodeURIComponent(engineerName)}`, {
-      method: 'DELETE',
-    });
-  } catch {
-    // Ignore if offline
-  }
-
-  await renderEngineers();
-  renderHomeEngineers();
-};
-
-const attachEngineerDeleteHandlers = (root) => {
-  if (!root) return;
-  root.querySelectorAll('.delete-engineer-btn').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await deleteEngineer(btn.dataset.name);
-    });
-  });
-};
-
 const readEngineers = async () => {
   try {
     const response = await fetch(engineerApiUrl, { headers: { Accept: 'application/json' } });
@@ -583,7 +532,18 @@ const readEngineers = async () => {
             const localMatch = Array.isArray(localSaved)
               ? localSaved.find((item) => item.name === engineer.name && item.specialty === engineer.specialty)
               : null;
-            unique.push(localMatch?.ownerId ? { ...engineer, ownerId: localMatch.ownerId } : engineer);
+            unique.push({
+              ...engineer,
+              id: engineer.id ?? localMatch?.id,
+              ownerId: engineer.ownerId || localMatch?.ownerId || null,
+            });
+          } else if (engineer.id || engineer.ownerId) {
+            const existingIdx = unique.findIndex(
+              (u) => `${u.name || 'unknown'}|${u.specialty || u.bio || ''}`.toLowerCase() === key
+            );
+            if (existingIdx !== -1) {
+              unique[existingIdx] = { ...unique[existingIdx], ...engineer };
+            }
           }
         }
         return unique;
@@ -592,7 +552,6 @@ const readEngineers = async () => {
   } catch {
     // Fall through to localStorage
   }
-
   try {
     const saved = JSON.parse(localStorage.getItem(engineerStorageKey) || 'null');
     const customEngineers = Array.isArray(saved) ? saved : [];
@@ -613,25 +572,93 @@ const readEngineers = async () => {
   }
 };
 
-const saveEngineers = async (engineers) => {
-  const customOnly = (engineers || []).filter(
-    (engineer) =>
-      !defaultEngineers.some((sample) => sample.name === engineer.name && sample.specialty === engineer.specialty)
+const findMyProfile = async () => {
+  const engineers = await readEngineers();
+  return engineers.find((eng) => isOwnedByCurrentUser(eng)) || null;
+};
+
+const updateProfileButtonLabel = async () => {
+  if (!engineerFormToggle || !engineerForm) return;
+  const myProfile = await findMyProfile();
+  const isFormHidden = engineerForm.classList.contains('hidden');
+  const submitBtn = engineerForm.querySelector('button[type="submit"]');
+
+  if (myProfile) {
+    engineerFormToggle.textContent = isFormHidden ? 'Edit profile' : 'Close form';
+    if (submitBtn) submitBtn.textContent = 'Save changes';
+  } else {
+    engineerFormToggle.textContent = isFormHidden ? 'Add profile' : 'Close form';
+    if (submitBtn) submitBtn.textContent = 'Save engineer';
+  }
+};
+
+const buildEngineerRemovePhotoButton = (engineer) =>
+  `<button type="button" class="engineer-remove-photo delete-project-btn" data-engineer-name="${escapeHtml(engineer.name || '')}">Remove photo</button>`;
+
+const attachEngineerRemovePhotoHandlers = (root) => {
+  if (!root) return;
+  root.querySelectorAll('.engineer-remove-photo').forEach((button) => {
+    button.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const engineerName = button.dataset.engineerName;
+      const saved = JSON.parse(localStorage.getItem(engineerStorageKey) || '[]');
+      const updated = saved.map((engineer) =>
+        (engineer.name || '') === (engineerName || '') ? { ...engineer, image: FALLBACK_IMAGE } : engineer
+      );
+      localStorage.setItem(engineerStorageKey, JSON.stringify(updated));
+
+      const myProfile = await findMyProfile();
+      if (myProfile && myProfile.name === engineerName && myProfile.id) {
+        try {
+          await fetch(`${engineerApiUrl}/${encodeURIComponent(myProfile.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...myProfile, image: FALLBACK_IMAGE, ownerId: getCurrentOwnerId() }),
+          });
+        } catch {
+          // Offline fallback
+        }
+      }
+
+      await renderEngineers();
+      renderHomeEngineers();
+    });
+  });
+};
+const deleteEngineer = async (engineerName) => {
+  const saved = JSON.parse(localStorage.getItem(engineerStorageKey) || '[]');
+  const updatedLocal = saved.filter(
+    (item) => !(item.name === engineerName && isOwnedByCurrentUser(item))
   );
+  localStorage.setItem(engineerStorageKey, JSON.stringify(updatedLocal));
 
   try {
-    if (customOnly.length) {
-      await fetch(engineerApiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(customOnly[customOnly.length - 1]),
-      });
-    }
+    await fetch(`${engineerApiUrl}/${encodeURIComponent(engineerName)}`, {
+      method: 'DELETE',
+    });
   } catch {
-    // Fall back to local browser storage
+    // Ignore if offline
   }
 
-  localStorage.setItem(engineerStorageKey, JSON.stringify(customOnly));
+  if (engineerForm) {
+    delete engineerForm.dataset.oldImage;
+    engineerForm.reset();
+    engineerForm.classList.add('hidden');
+  }
+
+  await renderEngineers();
+  renderHomeEngineers();
+  await updateProfileButtonLabel();
+};
+
+const attachEngineerDeleteHandlers = (root) => {
+  if (!root) return;
+  root.querySelectorAll('.delete-engineer-btn').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await deleteEngineer(btn.dataset.name);
+    });
+  });
 };
 
 const syncEngineerTypeButtons = (selectedType = 'all') => {
@@ -677,7 +704,6 @@ const populateEngineerTypeOptions = async () => {
   ].sort();
   const currentValue = filter.value || 'all';
   const allOptions = ['all', ...types];
-
   filter.innerHTML = allOptions
     .map((type) => `<option value="${escapeHtml(type)}">${type === 'all' ? 'All types' : escapeHtml(type)}</option>`)
     .join('');
@@ -722,6 +748,7 @@ const populateEngineerTypeOptions = async () => {
       renderEngineers(engineerSearchInput?.value || '', filter.value);
     });
   });
+
   document.addEventListener('click', (event) => {
     if (!typeMenu.contains(event.target) && !toggleButton.contains(event.target)) {
       closeEngineerTypeMenu();
@@ -762,7 +789,6 @@ const buildExpertCard = (engineer) => {
     </article>
   `;
 };
-
 const renderEngineers = async (query = '', selectedType = 'all') => {
   if (!expertGrid) return;
 
@@ -803,6 +829,7 @@ const renderEngineers = async (query = '', selectedType = 'all') => {
 
   attachEngineerRemovePhotoHandlers(expertGrid);
   attachEngineerDeleteHandlers(expertGrid);
+  await updateProfileButtonLabel();
 };
 
 /* --- Form Handlers & File Readers --- */
@@ -824,6 +851,7 @@ if (finishedRemoveImageBtn && finishedImageInput) {
     if (finishedProjectStatus) finishedProjectStatus.textContent = '';
   });
 }
+
 if (finishedFormToggle && finishedProjectForm) {
   finishedFormToggle.addEventListener('click', () => {
     const isHidden = finishedProjectForm.classList.toggle('hidden');
@@ -841,7 +869,7 @@ if (finishedProjectForm) {
     const description = document.getElementById('finishedProjectDescription')?.value?.trim();
     const timeline = document.getElementById('finishedProjectTimeline')?.value?.trim();
     const type = document.getElementById('finishedProjectType')?.value || 'Prototype';
-    const finishedImageFile = finishedImageInput?.files?.[0];
+    const finishedImageFile = finishedImageInput?.files?.;
     const image = finishedImageFile
       ? await readFileAsDataUrl(finishedImageFile)
       : finishedImageInput?.value?.trim() || FALLBACK_IMAGE;
@@ -878,6 +906,7 @@ if (finishedProjectForm) {
     } catch {
       // Offline fallback
     }
+
     const projects = await readFinishedProjects();
     projects.push(newFinished);
     saveFinishedProjectsLocal(projects);
@@ -899,19 +928,38 @@ if (finishedProjectForm) {
 }
 
 if (engineerFormToggle && engineerForm) {
-  engineerFormToggle.addEventListener('click', () => {
+  engineerFormToggle.addEventListener('click', async () => {
     const isHidden = engineerForm.classList.toggle('hidden');
     engineerFormToggle.setAttribute('aria-expanded', String(!isHidden));
-    engineerFormToggle.textContent = isHidden ? 'Add profile' : 'Close form';
+
+    if (!isHidden) {
+      const myProfile = await findMyProfile();
+      if (myProfile) {
+        document.getElementById('engineerName').value = myProfile.name || '';
+        document.getElementById('engineerSpecialty').value = myProfile.specialty || '';
+        document.getElementById('engineerSchool').value = myProfile.school || '';
+        document.getElementById('engineerBio').value = myProfile.bio || '';
+        document.getElementById('engineerSkills').value = (myProfile.skills || []).join(', ');
+        document.getElementById('engineerWhatsapp').value = myProfile.whatsapp || '';
+        document.getElementById('engineerSkype').value = myProfile.skype || '';
+        document.getElementById('engineerPhone').value = myProfile.phone || '';
+        engineerForm.dataset.oldImage = myProfile.image || FALLBACK_IMAGE;
+      } else {
+        delete engineerForm.dataset.oldImage;
+        engineerForm.reset();
+      }
+    }
+
+    await updateProfileButtonLabel();
   });
 }
-
 const engineerImageInput = document.getElementById('engineerImage');
 const engineerRemoveImageBtn = document.getElementById('engineerRemoveImage');
 
 if (engineerRemoveImageBtn && engineerImageInput) {
   engineerRemoveImageBtn.addEventListener('click', () => {
     engineerImageInput.value = '';
+    if (engineerForm) engineerForm.dataset.oldImage = FALLBACK_IMAGE;
     if (engineerStatus) engineerStatus.textContent = '';
   });
 }
@@ -919,6 +967,9 @@ if (engineerRemoveImageBtn && engineerImageInput) {
 if (engineerForm) {
   engineerForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+
+    const myProfile = await findMyProfile();
+    const isEditing = Boolean(myProfile);
 
     const name = document.getElementById('engineerName')?.value?.trim();
     const specialty = document.getElementById('engineerSpecialty')?.value?.trim();
@@ -929,9 +980,10 @@ if (engineerForm) {
     const skype = document.getElementById('engineerSkype')?.value?.trim();
     const phone = document.getElementById('engineerPhone')?.value?.trim();
     const engineerImageFile = engineerImageInput?.files?.[0];
+
     const image = engineerImageFile
       ? await readFileAsDataUrl(engineerImageFile)
-      : engineerImageInput?.value?.trim() || FALLBACK_IMAGE;
+      : engineerForm.dataset.oldImage || FALLBACK_IMAGE;
 
     if (!name || !specialty || !school || !bio || !skillsInput || !whatsapp || !skype || !phone) {
       if (engineerStatus) {
@@ -946,8 +998,8 @@ if (engineerForm) {
       .map((skill) => skill.trim())
       .filter(Boolean);
 
-    const engineers = await readEngineers();
-    engineers.push({
+    const profileData = {
+      id: myProfile?.id,
       name,
       specialty,
       school,
@@ -958,26 +1010,60 @@ if (engineerForm) {
       phone,
       image,
       ownerId: getCurrentOwnerId(),
-    });
-    await saveEngineers(engineers);
+    };
+
+    try {
+      const url = isEditing && myProfile.id ? `${engineerApiUrl}/${encodeURIComponent(myProfile.id)}` : engineerApiUrl;
+      const method = isEditing && myProfile.id ? 'PUT' : 'POST';
+
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profileData),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        if (engineerStatus) {
+          engineerStatus.textContent = result.error || 'Error saving profile.';
+          engineerStatus.classList.add('error');
+        }
+        return;
+      }
+      if (result.id) profileData.id = result.id;
+    } catch {
+      // Offline fallback
+    }
+
+    const saved = JSON.parse(localStorage.getItem(engineerStorageKey) || '[]');
+    const customList = Array.isArray(saved) ? saved : [];
+    const idx = customList.findIndex((item) => isOwnedByCurrentUser(item));
+    if (idx !== -1) {
+      customList[idx] = profileData;
+    } else {
+      customList.push(profileData);
+    }
+    localStorage.setItem(engineerStorageKey, JSON.stringify(customList));
+
     await renderEngineers();
     renderHomeEngineers();
 
     if (engineerStatus) {
-      engineerStatus.textContent = 'Engineer saved successfully.';
+      engineerStatus.textContent = isEditing ? 'Profile updated successfully.' : 'Engineer saved successfully.';
       engineerStatus.classList.remove('error');
     }
 
     engineerForm.reset();
     engineerForm.classList.add('hidden');
     engineerFormToggle.setAttribute('aria-expanded', 'false');
-    engineerFormToggle.textContent = 'Add profile';
+    await updateProfileButtonLabel();
   });
 }
 
 const engineerSearchInput = document.getElementById('engineerSearch');
 const engineerTypeFilter = document.getElementById('engineerTypeFilter');
 const searchEngineerButton = document.querySelector('.search-engineers-btn');
+
 if (engineerSearchInput && searchEngineerButton && engineerTypeFilter) {
   const applyEngineerSearch = () => {
     renderEngineers(engineerSearchInput.value, engineerTypeFilter.value);
@@ -1080,7 +1166,6 @@ const loginForm = document.querySelector('.login-form');
 if (loginForm) {
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const inputs = loginForm.querySelectorAll('input[type="email"], input[type="password"], input[type="text"]');
     const emailInput = loginForm.querySelector('input[type="email"]');
     const passwordInput = loginForm.querySelector('input[type="password"]');
     const email = emailInput?.value?.trim();
@@ -1106,6 +1191,7 @@ if (loginForm) {
         await renderEngineers();
         await renderHomeFeed();
         renderHomeEngineers();
+        await updateProfileButtonLabel();
       } else {
         alert(data.error || 'Sign in failed. Please check your credentials.');
       }
@@ -1156,3 +1242,4 @@ populateEngineerTypeOptions();
 renderEngineers();
 renderHomeFeed();
 renderHomeEngineers();
+updateProfileButtonLabel();
