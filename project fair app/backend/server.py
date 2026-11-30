@@ -72,39 +72,6 @@ DEFAULT_ENGINEERS = [
         'phone': '+2348120203333',
         'image': 'images/imagesgrehhtrhthtrhrt.jpg',
     },
-    {
-        'name': 'Zainab Musa',
-        'specialty': 'Hardware product engineer',
-        'school': 'Ahmadu Bello University',
-        'bio': 'Hardware product engineer',
-        'skills': ['Design', 'Automation', 'Product validation'],
-        'whatsapp': '+2348140304444',
-        'skype': 'live:zainabmusa',
-        'phone': '+2348140304444',
-        'image': 'images/invent7.jpg',
-    },
-    {
-        'name': 'Kehinde Bello',
-        'specialty': 'Mechatronics engineer',
-        'school': 'University of Ibadan',
-        'bio': 'Mechatronics engineer',
-        'skills': ['Robotics', 'Sensors', 'Automation'],
-        'whatsapp': '+2348160405555',
-        'skype': 'live:kehindebello',
-        'phone': '+2348160405555',
-        'image': 'images/wefwefwefwefewfe.jpg',
-    },
-    {
-        'name': 'Ifeoma Nwosu',
-        'specialty': 'AI and automation specialist',
-        'school': 'University of Benin',
-        'bio': 'AI and automation specialist',
-        'skills': ['Machine learning', 'Data analysis', 'Automation'],
-        'whatsapp': '+2348180506666',
-        'skype': 'live:ifeomanwosu',
-        'phone': '+2348180506666',
-        'image': 'images/invent 1.jpg',
-    },
 ]
 
 DEFAULT_FINISHED_PROJECTS = [
@@ -428,25 +395,6 @@ def login_user():
 
 
 # --- Engineers Routes ---
-
-@app.route('/api/engineers', methods=['GET'])
-def get_engineers():
-    try:
-        conn = get_connection()
-        with conn.cursor() as cursor:
-            cursor.execute('SELECT * FROM engineers ORDER BY id ASC')
-            rows = cursor.fetchall()
-        conn.close()
-        engineers = []
-        for row in rows:
-            engineer = dict(row)
-            engineer['skills'] = json.loads(engineer.get('skills') or '[]')
-            engineer['ownerId'] = engineer.pop('owner_id', None)
-            engineers.append(engineer)
-        return jsonify(engineers)
-    except Exception as exc:
-        print(f'MySQL unavailable for GET /api/engineers: {exc}')
-        return jsonify(DEFAULT_ENGINEERS), 200
 @app.route('/api/engineers', methods=['POST'])
 def add_engineer():
     payload = request.get_json(force=True) or {}
@@ -454,9 +402,19 @@ def add_engineer():
     missing = [field for field in required_fields if not payload.get(field)]
     if missing:
         return jsonify({'error': f'Missing required fields: {", ".join(missing)}'}), 400
+
+    owner_id = payload.get('ownerId')
+
     try:
         conn = get_connection()
         with conn.cursor() as cursor:
+            # Stop user from creating a second profile if they already have one
+            if owner_id:
+                cursor.execute('SELECT id FROM engineers WHERE owner_id = %s', (owner_id,))
+                if cursor.fetchone():
+                    conn.close()
+                    return jsonify({'error': 'You already have a profile. Please edit or delete it first.'}), 409
+
             cursor.execute(
                 """
                 INSERT INTO engineers (name, specialty, school, bio, skills, whatsapp, skype, phone, image, owner_id)
@@ -472,12 +430,53 @@ def add_engineer():
                     payload['skype'],
                     payload['phone'],
                     payload['image'],
-                    payload.get('ownerId'),
+                    owner_id,
                 ),
             )
             engineer_id = cursor.lastrowid
         conn.close()
         return jsonify({'id': engineer_id, 'message': 'Engineer saved to MySQL'}), 201
+    except Exception as exc:
+        return jsonify({'error': str(exc)}), 500
+
+
+# NEW: Allows editing an existing profile
+@app.route('/api/engineers/<int:engineer_id>', methods=['PUT'])
+def update_engineer(engineer_id):
+    payload = request.get_json(force=True) or {}
+    owner_id = str(payload.get('ownerId', '')).strip()
+
+    try:
+        conn = get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute('SELECT owner_id FROM engineers WHERE id = %s', (engineer_id,))
+            existing = cursor.fetchone()
+            if not existing or str(existing['owner_id']) != owner_id:
+                conn.close()
+                return jsonify({'error': 'Not allowed to edit this profile'}), 403
+
+            cursor.execute(
+                """
+                UPDATE engineers
+                SET name=%s, specialty=%s, school=%s, bio=%s, skills=%s, whatsapp=%s, skype=%s, phone=%s, image=%s
+                WHERE id=%s AND owner_id=%s
+                """,
+                (
+                    payload['name'],
+                    payload['specialty'],
+                    payload['school'],
+                    payload['bio'],
+                    json.dumps(payload['skills']),
+                    payload['whatsapp'],
+                    payload['skype'],
+                    payload['phone'],
+                    payload['image'],
+                    engineer_id,
+                    owner_id,
+                ),
+            )
+        conn.close()
+        return jsonify({'id': engineer_id, 'message': 'Profile updated'}), 200
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500
 
