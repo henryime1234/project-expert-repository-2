@@ -64,10 +64,6 @@ const escapeHtml = (value) =>
 const defaultFinishedProjects = [
   {
     name: 'Solar irrigation controller',
-    description:
-      'A smart water-saving control system built for remote farmland with automated pump timing and sensor-based alerts.',
-    timeline: 'Completed in 6 weeks',
-    type: 'Product design',
     engineer: 'Amina Okafor',
     image:
       'https://unsplash.com',
@@ -75,10 +71,6 @@ const defaultFinishedProjects = [
   },
   {
     name: 'Battery health monitor',
-    description:
-      'A lightweight monitoring system for industrial battery packs used in research and prototype validation.',
-    timeline: 'Completed in 4 weeks',
-    type: 'Tech build',
     engineer: 'Tosin Adeyemi',
     image:
       'https://unsplash.com',
