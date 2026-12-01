@@ -93,7 +93,7 @@ const defaultEngineers = [
     school: 'University of Lagos',
     skills: ['PCB', 'Testing', 'Circuit design'],
     whatsapp: 'xxxxxxxx',
-    skype: 'live:aminaokafor',
+    skype: 'xxxxxxxxx',
     phone: 'xxxxxxxx',
     image: 'images/fewfwefwefwefe.jpg',
   },
@@ -104,7 +104,7 @@ const defaultEngineers = [
     school: 'Federal University of Technology, Akure',
     skills: ['Firmware', 'IoT', 'Microcontrollers'],
     whatsapp: 'xxxxxxxx',
-    skype: 'live:chineduadebayo',
+    skype: 'xxxxxxxxx',
     phone: 'xxxxxxxx',
     image: 'images/fwefwefefwefewf.jpg',
   },
@@ -115,7 +115,7 @@ const defaultEngineers = [
     school: 'Obafemi Awolowo University',
     skills: ['Research', 'Prototyping', 'Testing'],
     whatsapp: 'xxxxxxxx',
-    skype: 'live:tosinadeyemi',
+    skype: 'xxxxxxxxx',
     phone: 'xxxxxxxx',
     image: 'images/imagesgrehhtrhthtrhrt.jpg',
   },
@@ -732,8 +732,8 @@ const populateEngineerTypeOptions = async () => {
 };
 
 const buildExpertCard = (engineer) => {
-  const whatsappDigits = (engineer.whatsapp || '').replace(/\D/g, '');
-  const whatsappHref = whatsappDigits ? `https://wa.me{whatsappDigits}` : 'https://wa.me';
+  const whatsappDigits = (project.whatsapp || '').replace(/\D/g, '').replace(/^0/, '234');
+const whatsappHref = whatsappDigits ? `https://wa.me{whatsappDigits}` : 'https://wa.me';
 
   return `
     <article class="expert-card" data-engineer-name="${escapeHtml(engineer.name)}" data-whatsapp="${escapeHtml(engineer.whatsapp || '')}" data-skype="${escapeHtml(engineer.skype || '')}" data-phone="${escapeHtml(engineer.phone || '')}">
