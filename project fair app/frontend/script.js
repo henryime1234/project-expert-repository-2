@@ -732,7 +732,7 @@ const populateEngineerTypeOptions = async () => {
 };
 
 const buildExpertCard = (engineer) => {
-  const whatsappDigits = (project.whatsapp || '').replace(/\D/g, '').replace(/^0/, '234');
+  const whatsappDigits = (engineer.whatsapp || '').replace(/\D/g, '').replace(/^0/, '234');
 const whatsappHref = whatsappDigits ? `https://wa.me{whatsappDigits}` : 'https://wa.me';
 
   return `
